@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>TNG100-1 Flight Deck</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#02030a;--fg:#a6f3ff;--dim:#5b7e96;--hot:#ffd166;--line:#1d3a52;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+body{height:100%;margin:0;background:var(--bg);color:var(--fg);font:9px/1.8 "Press Start 2P","Courier New",monospace;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;background:var(--bg)}
+.hud{position:fixed;left:0;right:0;padding:0 12px;pointer-events:none;text-shadow:1px 1px 0 #000}
+#top{top:0;padding-top:calc(env(safe-area-inset-top,0px) + 10px);display:flex;justify-content:space-between;gap:8px}
+#spd{font-size:20px;color:var(--hot)}
+#bar{width:150px;height:8px;border:2px solid var(--line);margin-top:6px}
+#fill{height:100%;width:0;background:var(--hot)}
+#state{color:var(--dim)}
+#bot{bottom:0;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 14px);display:flex;justify-content:space-between;align-items:flex-end}
+button{pointer-events:auto;font:inherit;font-size:11px;color:var(--fg);background:rgba(2,3,10,.75);border:3px solid var(--fg);padding:18px 16px;min-width:104px;touch-action:none}
+button:active,button.on{background:var(--fg);color:var(--bg)}
+#go{border-color:var(--hot);color:var(--hot)}
+#go:active,#go.on{background:var(--hot);color:var(--bg)}
+#data{position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 110px);pointer-events:auto;text-align:right;color:var(--dim)}
+#data summary{cursor:pointer}
+#data div{background:rgba(2,3,10,.85);border:2px solid var(--line);padding:8px;margin-top:4px;text-align:left}
+#data input[type=number]{width:90px;font:inherit;background:#000;color:var(--fg);border:2px solid var(--line);margin-left:4px}
+#data button{font-size:9px;padding:8px;min-width:0;margin-bottom:6px}
+#cross{position:fixed;left:50%;top:50%;width:10px;height:10px;margin:-5px;border:2px solid rgba(166,243,255,.35)}
+</style></head><body>
+<canvas id="c"></canvas><div id="cross"></div>
+<div class="hud" id="top">
+ <div><div id="spd">0.0 c</div><div id="bar"><div id="fill"></div></div><div id="state">COAST</div></div>
+ <div id="info" style="text-align:right"></div>
+</div>
+<details id="data"><summary>DATA</summary><div>
+ <button id="load">LOAD .npy</button><input id="file" type="file" accept=".npy,.bin" hidden><br>
+ Box ckpc/h<input id="box" type="number" value="75000"><br>
+ Max pts<input id="maxp" type="number" value="1500000">
+ <p id="msg" style="margin:6px 0 0">Demo data. Load a float32 N×3 array of SubhaloPos.</p>
+</div></details>
+<div class="hud" id="bot">
+ <button id="brk">BRAKE</button><button id="go">THRUST</button>
+</div>
+<script>
+const cv=document.getElementById('c'),gl=cv.getContext('webgl',{antialias:false});
+const $=id=>document.getElementById(id);
+const H=0.6774, MLY=H/0.0032616; // ckpc/h per Mly
+let L=75000, N=0, PS=3;
+const vs=`attribute vec3 p;uniform vec3 cam;uniform float L,k;uniform mat4 M;varying float vd;
+void main(){vec3 d=p-cam;d-=L*floor(d/L+0.5);float r=length(d);gl_Position=M*vec4(d,1.0);
+gl_PointSize=floor(clamp(k/max(r,1.0),1.0,9.0));vd=clamp(r/(L*0.5),0.0,1.0);}`;
+const fs=`precision mediump float;varying float vd;
+void main(){vec3 c=mix(vec3(1.0,0.92,0.7),vec3(0.2,0.45,1.0),vd);c*=1.0-0.7*vd;gl_FragColor=vec4(floor(c*5.0+0.5)/5.0,1.0);}`;
+function sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);return o}
+const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,vs));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(pr);gl.useProgram(pr);
+const U=n=>gl.getUniformLocation(pr,n), aP=gl.getAttribLocation(pr,'p');
+const buf=gl.createBuffer();
+function setData(a){gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,a,gl.STATIC_DRAW);
+ gl.enableVertexAttribArray(aP);gl.vertexAttribPointer(aP,3,gl.FLOAT,false,0,0);N=a.length/3;}
+function demo(){let s=7;const r=()=>(s=(s*1664525+1013904223)>>>0)/4294967296;
+ const g=()=>Math.sqrt(-2*Math.log(r()+1e-9))*Math.cos(6.2832*r());
+ const C=[];for(let i=0;i<700;i++)C.push([r()*L,r()*L,r()*L,300+r()*1500]);
+ const n=200000,a=new Float32Array(n*3);
+ for(let i=0;i<n;i++){let x,y,z;if(r()<0.2){x=r()*L;y=r()*L;z=r()*L}else{const c=C[Math.floor(r()*r()*700)];
+  x=c[0]+g()*c[3];y=c[1]+g()*c[3];z=c[2]+g()*c[3]}
+  a.set([(x%L+L)%L,(y%L+L)%L,(z%L+L)%L],i*3)}
+ setData(a);}
+function parse(b){const v=new DataView(b);if(v.getUint8(0)!==0x93)return new Float32Array(b);
+ const mj=v.getUint8(6),hl=mj>=2?v.getUint32(8,true):v.getUint16(8,true),off=mj>=2?12:10;
+ const h=new TextDecoder().decode(new Uint8Array(b,off,hl));
+ const body=b.slice(off+hl);return /f8/.test(h)?Float64Array.from(new Float64Array(body)):new Float32Array(body);}
+$('load').onclick=()=>$('file').click();
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('msg').textContent='Reading...';
+ try{const d=parse(await f.arrayBuffer()),n=Math.floor(d.length/3),mx=+$('maxp').value||1e6,st=Math.max(1,Math.ceil(n/mx)),m=Math.floor(n/st);
+  const a=new Float32Array(m*3);for(let i=0;i<m;i++){a[i*3]=d[i*st*3];a[i*3+1]=d[i*st*3+1];a[i*3+2]=d[i*st*3+2]}
+  L=+$('box').value||75000;for(let i=0;i<a.length;i++)a[i]=((a[i]%L)+L)%L;
+  setData(a);$('msg').textContent=m.toLocaleString()+' of '+n.toLocaleString()+' loaded';}
+ catch(x){$('msg').textContent='Could not read file: '+x.message}};
+// camera + controls
+let cam=[L/2,L/2,L/2],yaw=0,pit=0,v=0,thr=0,brk=0;const keys={};
+const fwd=()=>[Math.sin(yaw)*Math.cos(pit),Math.sin(pit),-Math.cos(yaw)*Math.cos(pit)];
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+function mul(a,b){const o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s}return o}
+function resize(){cv.width=Math.max(160,Math.floor(innerWidth/PS));cv.height=Math.max(120,Math.floor(innerHeight/PS));gl.viewport(0,0,cv.width,cv.height)}
+addEventListener('resize',resize);resize();
+let dr=null;cv.onpointerdown=e=>{dr=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{if(!dr)return;yaw+=(e.clientX-dr[0])*0.005;pit=Math.max(-1.5,Math.min(1.5,pit-(e.clientY-dr[1])*0.005));dr=[e.clientX,e.clientY]};
+cv.onpointerup=()=>dr=null;
+const hold=(el,f)=>{const on=e=>{e.preventDefault();f(1);el.classList.add('on')},off=()=>{f(0);el.classList.remove('on')};
+ el.onpointerdown=on;el.onpointerup=off;el.onpointerleave=off;el.onpointercancel=off};
+hold($('go'),x=>thr=x);hold($('brk'),x=>brk=x);
+addEventListener('keydown',e=>{keys[e.key]=1;if(e.key==' ')e.preventDefault()});addEventListener('keyup',e=>keys[e.key]=0);
+const VMAX=400;let t0=performance.now();
+function frame(t){const dt=Math.min(0.05,(t-t0)/1000);t0=t;
+ const T=thr||keys.w||keys.W,B=brk||keys.s||keys.S||keys[' '];
+ if(T&&!B)v+=(6+0.9*v)*dt;if(B)v-=(20+2.5*v)*dt;v=Math.max(0,Math.min(VMAX,v));
+ if(keys.ArrowLeft)yaw-=1.4*dt;if(keys.ArrowRight)yaw+=1.4*dt;
+ if(keys.ArrowUp)pit=Math.min(1.5,pit+1.2*dt);if(keys.ArrowDown)pit=Math.max(-1.5,pit-1.2*dt);
+ const f=fwd(),sp=v*MLY*dt;for(let i=0;i<3;i++)cam[i]=((cam[i]+f[i]*sp)%L+L)%L;
+ const rt=[Math.cos(yaw),0,Math.sin(yaw)],up=cross(rt,f),a=cv.width/cv.height,q=1/Math.tan(0.6),n=1,fa=L;
+ const V=[rt[0],up[0],-f[0],0,rt[1],up[1],-f[1],0,rt[2],up[2],-f[2],0,0,0,0,1];
+ const P=[q/a,0,0,0,0,q,0,0,0,0,(n+fa)/(n-fa),-1,0,0,2*n*fa/(n-fa),0];
+ gl.uniformMatrix4fv(U('M'),false,mul(P,V));gl.uniform3f(U('cam'),cam[0],cam[1],cam[2]);
+ gl.uniform1f(U('L'),L);gl.uniform1f(U('k'),6000*cv.width/320);
+ gl.clearColor(0.008,0.012,0.04,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.POINTS,0,N);
+ $('spd').textContent=v.toFixed(1)+' c';$('fill').style.width=(100*Math.log10(1+v)/Math.log10(1+VMAX))+'%';
+ $('state').textContent=B?'BRAKE':T?'THRUST':'COAST';
+ const m=cam.map(x=>(x/MLY).toFixed(0));
+ $('info').innerHTML='POS '+m.join(' ')+' Mly<br>'+N.toLocaleString()+' subhalos<br>Box '+(L/MLY).toFixed(0)+' Mly, wraps';
+ requestAnimationFrame(frame)}
+demo();requestAnimationFrame(frame);
+</script></body></html>
