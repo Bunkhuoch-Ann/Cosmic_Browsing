@@ -32,10 +32,10 @@ button:active,button.on{background:var(--fg);color:var(--bg)}
  <div id="info" style="text-align:right"></div>
 </div>
 <details id="data"><summary>DATA</summary><div>
- <button id="load">LOAD .npy</button><input id="file" type="file" accept=".npy,.bin" hidden><br>
+ <button id="load">LOAD .npy</button><input id="file" type="file" hidden><br>
  Box ckpc/h<input id="box" type="number" value="75000"><br>
  Max pts<input id="maxp" type="number" value="1500000">
- <p id="msg" style="margin:6px 0 0">Demo data. Load a float32 N×3 array of SubhaloPos.</p>
+ <p id="msg" style="margin:6px 0 0">Demo data. Load a float32 or uint16 N×3 array of SubhaloPos (uint16 spans 0 to Box).</p>
 </div></details>
 <div class="hud" id="bot">
  <button id="brk">BRAKE</button><button id="go">THRUST</button>
@@ -67,7 +67,9 @@ function demo(){let s=7;const r=()=>(s=(s*1664525+1013904223)>>>0)/4294967296;
 function parse(b){const v=new DataView(b);if(v.getUint8(0)!==0x93)return new Float32Array(b);
  const mj=v.getUint8(6),hl=mj>=2?v.getUint32(8,true):v.getUint16(8,true),off=mj>=2?12:10;
  const h=new TextDecoder().decode(new Uint8Array(b,off,hl));
- const body=b.slice(off+hl);return /f8/.test(h)?Float64Array.from(new Float64Array(body)):new Float32Array(body);}
+ const body=b.slice(off+hl);
+ if(/u2/.test(h)){const u=new Uint16Array(body),B=+$('box').value||75000,o=new Float32Array(u.length);for(let i=0;i<u.length;i++)o[i]=u[i]*B/65535;return o}
+ return /f8/.test(h)?Float64Array.from(new Float64Array(body)):new Float32Array(body);}
 $('load').onclick=()=>$('file').click();
 $('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('msg').textContent='Reading...';
  try{const d=parse(await f.arrayBuffer()),n=Math.floor(d.length/3),mx=+$('maxp').value||1e6,st=Math.max(1,Math.ceil(n/mx)),m=Math.floor(n/st);
