@@ -35,7 +35,7 @@ button:active,button.on{background:var(--fg);color:var(--bg)}
  <button id="load">LOAD .npy</button><input id="file" type="file" hidden><br>
  Box ckpc/h<input id="box" type="number" value="75000"><br>
  Max pts<input id="maxp" type="number" value="1500000">
- <br>Color <button class="m" data-m="0">STARS</button><button class="m" data-m="1">GAS</button><button class="m" data-m="2">DM</button><button class="m" data-m="3">RGB</button><button class="m" data-m="4">DEPTH</button><br>Size x<input id="gain" type="number" value="3" step="1" min="0.5">
+ <br>Color <button class="m" data-m="0">STARS</button><button class="m" data-m="1">GAS</button><button class="m" data-m="2">DM</button><button class="m" data-m="3">RGB</button><button class="m" data-m="4">DEPTH</button><br>Size x<input id="gain" type="number" value="7" step="1" min="0.5">
  <p id="msg" style="margin:6px 0 0">Demo data. Load .npy: N×3 positions (float32 or uint16), or N×7 with properties.</p>
 </div></details>
 <div class="hud" id="bot">
@@ -49,18 +49,147 @@ let L=75000, N=0, PS=3;
 const vs=`attribute vec3 p;attribute vec4 a;uniform vec3 cam;uniform float L,ppr,gain,mode;uniform mat4 M;varying vec3 vc;
 vec3 ramp(float t){return mix(mix(vec3(.15,.25,.9),vec3(.9,.2,.55),smoothstep(0.,.5,t)),vec3(1.,.9,.3),smoothstep(.5,1.,t));}
 void main(){vec3 d=p-cam;d-=L*floor(d/L+0.5);float r=length(d);gl_Position=M*vec4(d,1.0);
-gl_PointSize=floor(clamp(gain*2.0*a.w/max(r,1.0)*ppr,1.0,12.0));float vd=clamp(r/(L*0.5),0.0,1.0);
-vec3 c;if(mode<0.5)c=ramp(a.x);else if(mode<1.5)c=ramp(a.y);else if(mode<2.5)c=ramp(a.z);else if(mode<3.5)c=a.xyz*1.3+0.1;else c=mix(vec3(1.,.92,.7),vec3(.2,.45,1.),vd);
-vc=c*(1.0-0.6*vd);}`;
-const fs=`precision mediump float;varying vec3 vc;
-void main(){gl_FragColor=vec4(floor(clamp(vc,0.,1.)*5.0+0.5)/5.0,1.0);}`;
-function sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);return o}
-const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,vs));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(pr);gl.useProgram(pr);
+gl_PointSize=floor(clamp(gain*2.0*a.w/max(r,1.0)*ppr,2.0,24.0));float vd=clamp(r/(L*0.5),0.0,1.0);
+vec3 c;
+// if(mode<0.5)c=ramp(a.x);
+//if(mode<0.5) c = vec3(smoothstep(0.0, 1.0, a.x));
+if (mode < 0.5) {
+
+    // Normalize stellar mass
+    float mass = clamp(a.x, 0.0, 1.0);
+
+    // Increase visibility of low-mass galaxies
+    float brightness = 0.45 + 0.55 * pow(mass, 0.5);
+
+    // Color gradient
+    vec3 faintColor  = vec3(0.25, 0.55, 1.00);
+    vec3 brightColor = vec3(1.00, 1.00, 1.00);
+
+    // Interpolate colors according to stellar mass
+    c = mix(faintColor, brightColor, mass);
+
+    // Apply mass-dependent brightness
+    c *= brightness;
+}
+else if(mode<1.5)c=ramp(a.y);
+else if(mode<2.5)c=ramp(a.z);
+//else if(mode<3.5)c=a.xyz*1.3+0.1;
+else if (mode < 3.5) {
+
+    vec3 mass = clamp(
+        vec3(a.y, a.x, a.z),
+        0.0,
+        1.0
+    );
+
+    c = vec3(0.3) + 0.7 * sqrt(mass);
+}
+else c=mix(vec3(1.,.92,.7),vec3(.2,.45,1.),vd);
+vc=c*(1.0-0.2*vd);}`;
+const fs = `
+precision mediump float;
+
+varying vec3 vc;
+uniform highp float mode;
+
+void main() {
+
+    vec2 uv = gl_PointCoord - vec2(0.5);
+    float r = length(uv);
+
+    // Red: Gas (diffuse)
+    float gasGlow = exp(-6.0 * r * r);
+
+    // Green: Stars (compact)
+    float starGlow = exp(-12.0 * r * r);
+
+    // Blue: Dark matter (intermediate)
+    float dmGlow = exp(-1.0 * r * r);
+
+    vec3 color;
+
+    if (mode > 2.5 && mode < 3.5) {
+        color = vec3(
+            vc.r * gasGlow,
+            vc.g * starGlow,
+            vc.b * dmGlow
+        );
+    } else {
+        float core = exp(-35.0 * r * r);
+        float halo = exp(-6.0 * r * r);
+
+        color = vc * (1.2 * core + 0.65 * halo);
+    }
+
+    float alpha = 1.0 - smoothstep(0.35, 0.5, r);
+
+    gl_FragColor = vec4(
+        clamp(color, 0.0, 1.0),
+        alpha
+    );
+}`;
+
+function sh(t, s) {
+    const shader = gl.createShader(t);
+
+    gl.shaderSource(shader, s);
+    gl.compileShader(shader);
+
+    const success = gl.getShaderParameter(
+        shader,
+        gl.COMPILE_STATUS
+    );
+
+    console.log(
+        t === gl.VERTEX_SHADER ? "Vertex shader:" : "Fragment shader:",
+        success,
+        gl.getShaderInfoLog(shader)
+    );
+
+    if (!success) {
+        throw new Error("Shader compilation failed");
+    }
+
+    return shader;
+}
+const pr = gl.createProgram();
+
+gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs));
+gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs));
+
+gl.linkProgram(pr);
+
+console.log(
+    "Program linked:",
+    gl.getProgramParameter(pr, gl.LINK_STATUS)
+);
+
+console.log(
+    "Program log:",
+    gl.getProgramInfoLog(pr)
+);
+
+if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) {
+    throw new Error("WebGL program linking failed");
+}
+
+gl.useProgram(pr);
+
+if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) {
+    console.error(
+        "Program linking error:",
+        gl.getProgramInfoLog(pr)
+    );
+}
+gl.useProgram(pr);
+gl.enable(gl.BLEND);
+gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+
 const U=n=>gl.getUniformLocation(pr,n), aP=gl.getAttribLocation(pr,'p'), aA=gl.getAttribLocation(pr,'a');
-const buf=gl.createBuffer();let mode=4,gain=3;
+const buf=gl.createBuffer();let mode=3,gain=7;
 function setData(a,cols=3){gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,a,gl.STATIC_DRAW);
  gl.enableVertexAttribArray(aP);gl.vertexAttribPointer(aP,3,gl.FLOAT,false,cols*4,0);
- if(cols>=7){gl.enableVertexAttribArray(aA);gl.vertexAttribPointer(aA,4,gl.FLOAT,false,cols*4,12);mode=0}
+ if(cols>=7){gl.enableVertexAttribArray(aA);gl.vertexAttribPointer(aA,4,gl.FLOAT,false,cols*4,12);mode=3}
  else{gl.disableVertexAttribArray(aA);gl.vertexAttrib4f(aA,0.5,0.5,0.5,2);mode=4}
  N=a.length/cols;setMode(mode);}
 function demo(){let s=7;const r=()=>(s=(s*1664525+1013904223)>>>0)/4294967296;
@@ -120,7 +249,7 @@ function frame(t){const dt=Math.min(0.05,(t-t0)/1000);t0=t;
  $('spd').textContent=v.toFixed(1)+' c';$('fill').style.width=(100*Math.log10(1+v)/Math.log10(1+VMAX))+'%';
  $('state').textContent=B?'BRAKE':T?'THRUST':'COAST';
  const m=cam.map(x=>(x/MLY).toFixed(0));
- $('info').innerHTML='POS '+m.join(' ')+' Mly<br>'+N.toLocaleString()+' subhalos<br>Box '+(L/MLY).toFixed(0)+' Mly, wraps<br>Color: '+['stars','gas','DM','R=stars G=gas B=DM','depth'][mode];
+ $('info').innerHTML='POS '+m.join(' ')+' Mly<br>'+N.toLocaleString()+' subhalos<br>Box '+(L/MLY).toFixed(0)+' Mly, wraps<br>Color: '+['stars','gas','DM','R=gas G=star B=DM','depth'][mode];
  requestAnimationFrame(frame)}
 demo();requestAnimationFrame(frame);
 </script></body></html>
