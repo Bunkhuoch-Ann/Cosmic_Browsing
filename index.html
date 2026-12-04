@@ -23,6 +23,7 @@ button:active,button.on{background:var(--fg);color:var(--bg)}
 #data summary{cursor:pointer}
 #data div{background:rgba(2,3,10,.85);border:2px solid var(--line);padding:8px;margin-top:4px;text-align:left}
 #data input[type=number]{-webkit-user-select:text;user-select:text;width:90px;font:inherit;background:#000;color:var(--fg);border:2px solid var(--line);margin-left:4px}
+#data select{font:inherit;background:#000;color:var(--fg);border:2px solid var(--line);margin:4px 0;padding:4px}
 #data button{font-size:9px;padding:8px;min-width:0;margin-bottom:6px}
 #cross{position:fixed;left:50%;top:50%;width:10px;height:10px;margin:-5px;border:2px solid rgba(166,243,255,.35)}
 </style></head><body>
@@ -32,10 +33,11 @@ button:active,button.on{background:var(--fg);color:var(--bg)}
  <div id="info" style="text-align:right"></div>
 </div>
 <details id="data"><summary>DATA</summary><div>
+ Catalog <select id="catalog"><option value="tng100">TNG100-1</option><option value="tng300">TNG300-1</option></select><br>
  <button id="load">LOAD .npy</button><input id="file" type="file" hidden><br>
  Box ckpc/h<input id="box" type="number" value="75000"><br>
  Max pts<input id="maxp" type="number" value="1500000">
- <br>Color <button class="m" data-m="0">STARS</button><button class="m" data-m="1">GAS</button><button class="m" data-m="2">DM</button><button class="m" data-m="3">RGB</button><button class="m" data-m="4">DEPTH</button><br>Size x<input id="gain" type="number" value="7" step="1" min="0.5">
+ <br>Color <button class="m" data-m="0">STARS</button><button class="m" data-m="1">GAS</button><button class="m" data-m="2">DM</button><button class="m" data-m="3">RGB</button><button class="m" data-m="4">DEPTH</button><br>Size x<input id="gain" type="number" value="5" step="1" min="0.5">
  <p id="msg" style="margin:6px 0 0">Demo data. Load .npy: N×3 positions (float32 or uint16), or N×7 with properties.</p>
 </div></details>
 <div class="hud" id="bot">
@@ -45,11 +47,11 @@ button:active,button.on{background:var(--fg);color:var(--bg)}
 const cv=document.getElementById('c'),gl=cv.getContext('webgl',{antialias:false});
 const $=id=>document.getElementById(id);
 const H=0.6774, MLY=H/0.0032616; // ckpc/h per Mly
-let L=75000, N=0, PS=3;
-const vs=`attribute vec3 p;attribute vec4 a;uniform vec3 cam;uniform float L,ppr,gain,mode;uniform mat4 M;varying vec3 vc;
+let L=75000, N=0, PS=4;
+const vs=`attribute vec3 p;attribute vec4 a;uniform vec3 cam;uniform float L,ppr,gain,mode,dimStrength;uniform mat4 M;varying vec3 vc;
 vec3 ramp(float t){return mix(mix(vec3(.15,.25,.9),vec3(.9,.2,.55),smoothstep(0.,.5,t)),vec3(1.,.9,.3),smoothstep(.5,1.,t));}
 void main(){vec3 d=p-cam;d-=L*floor(d/L+0.5);float r=length(d);gl_Position=M*vec4(d,1.0);
-gl_PointSize=floor(clamp(gain*2.0*a.w/max(r,1.0)*ppr,2.0,24.0));float vd=clamp(r/(L*0.5),0.0,1.0);
+gl_PointSize=floor(clamp(gain*2.0*a.w/max(r,1.0)*ppr,2.0,12.0));float vd=clamp(r/(L*0.5),0.0,1.0);
 vec3 c;
 // if(mode<0.5)c=ramp(a.x);
 //if(mode<0.5) c = vec3(smoothstep(0.0, 1.0, a.x));
@@ -85,7 +87,7 @@ else if (mode < 3.5) {
     c = vec3(0.3) + 0.7 * sqrt(mass);
 }
 else c=mix(vec3(1.,.92,.7),vec3(.2,.45,1.),vd);
-vc=c*(1.0-0.2*vd);}`;
+vc=c*(1.0-dimStrength*vd);}`;
 const fs = `
 precision mediump float;
 
@@ -98,10 +100,10 @@ void main() {
     float r = length(uv);
 
     // Red: Gas (diffuse)
-    float gasGlow = exp(-6.0 * r * r);
+    float gasGlow = exp(-10.0 * r * r);
 
     // Green: Stars (compact)
-    float starGlow = exp(-12.0 * r * r);
+    float starGlow = exp(-15.0 * r * r);
 
     // Blue: Dark matter (intermediate)
     float dmGlow = exp(-1.0 * r * r);
@@ -116,7 +118,7 @@ void main() {
         );
     } else {
         float core = exp(-35.0 * r * r);
-        float halo = exp(-6.0 * r * r);
+        float halo = exp(-15.0 * r * r);
 
         color = vc * (1.2 * core + 0.65 * halo);
     }
@@ -186,7 +188,14 @@ gl.enable(gl.BLEND);
 gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
 
 const U=n=>gl.getUniformLocation(pr,n), aP=gl.getAttribLocation(pr,'p'), aA=gl.getAttribLocation(pr,'a');
-const buf=gl.createBuffer();let mode=3,gain=7;
+const buf=gl.createBuffer();let mode=3,gain=5;
+// Keep each catalog beside this HTML file. Add future catalogs here and in the selector above.
+const catalogProfiles={
+ tng100:{file:'tng_props.npy',box:75000,maxp:1500000,gain:3,dim:0.6,additive:true},
+ tng300:{file:'tng_propsTNG300-1_99.npy',box:205000,maxp:500000,gain:2.5,dim:0.95,additive:true}
+};
+let dimStrength=0.6;
+function setBlending(additive){gl.enable(gl.BLEND);gl.blendEquation(gl.FUNC_ADD);gl.blendFunc(gl.SRC_ALPHA,additive?gl.ONE:gl.ONE_MINUS_SRC_ALPHA)}
 function setData(a,cols=3){gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,a,gl.STATIC_DRAW);
  gl.enableVertexAttribArray(aP);gl.vertexAttribPointer(aP,3,gl.FLOAT,false,cols*4,0);
  if(cols>=7){gl.enableVertexAttribArray(aA);gl.vertexAttribPointer(aA,4,gl.FLOAT,false,cols*4,12);mode=3}
@@ -218,7 +227,16 @@ async function loadBuf(buf){$('msg').textContent='Reading...';
   setData(a,C);$('msg').textContent=m.toLocaleString()+' of '+n.toLocaleString()+' loaded'+(C>=7?' (with properties)':'');}
  catch(x){$('msg').textContent='Could not read file: '+x.message}}
 $('file').onchange=async e=>{const f=e.target.files[0];if(f)loadBuf(await f.arrayBuffer())};
-fetch('tng_props.npy').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(loadBuf).catch(()=>{});
+async function selectCatalog(key){
+ const cfg=catalogProfiles[key];if(!cfg)return;
+ L=cfg.box;gain=cfg.gain;dimStrength=cfg.dim;
+ $('box').value=cfg.box;$('maxp').value=cfg.maxp;$('gain').value=cfg.gain;
+ setBlending(cfg.additive);
+ $('msg').textContent='Loading '+cfg.file+'...';
+ try{const r=await fetch('./'+cfg.file);if(!r.ok)throw new Error('File not found: '+cfg.file);await loadBuf(await r.arrayBuffer());}
+ catch(x){$('msg').textContent='Could not load '+cfg.file+'. Keep it beside this HTML file, or use LOAD .npy.';console.warn(x)}
+}
+$('catalog').onchange=e=>selectCatalog(e.target.value);
 // camera + controls
 let cam=[L/2,L/2,L/2],yaw=0,pit=0,v=0,thr=0,brk=0;const keys={};
 const fwd=()=>[Math.sin(yaw)*Math.cos(pit),Math.sin(pit),-Math.cos(yaw)*Math.cos(pit)];
@@ -244,12 +262,12 @@ function frame(t){const dt=Math.min(0.05,(t-t0)/1000);t0=t;
  const V=[rt[0],up[0],-f[0],0,rt[1],up[1],-f[1],0,rt[2],up[2],-f[2],0,0,0,0,1];
  const P=[q/a,0,0,0,0,q,0,0,0,0,(n+fa)/(n-fa),-1,0,0,2*n*fa/(n-fa),0];
  gl.uniformMatrix4fv(U('M'),false,mul(P,V));gl.uniform3f(U('cam'),cam[0],cam[1],cam[2]);
- gl.uniform1f(U('L'),L);gl.uniform1f(U('ppr'),cv.height*0.5/Math.tan(0.6));gl.uniform1f(U('gain'),gain);gl.uniform1f(U('mode'),mode);
+ gl.uniform1f(U('L'),L);gl.uniform1f(U('ppr'),cv.height*0.5/Math.tan(0.6));gl.uniform1f(U('gain'),gain);gl.uniform1f(U('mode'),mode);gl.uniform1f(U('dimStrength'),dimStrength);
  gl.clearColor(0.008,0.012,0.04,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.POINTS,0,N);
  $('spd').textContent=v.toFixed(1)+' c';$('fill').style.width=(100*Math.log10(1+v)/Math.log10(1+VMAX))+'%';
  $('state').textContent=B?'BRAKE':T?'THRUST':'COAST';
  const m=cam.map(x=>(x/MLY).toFixed(0));
  $('info').innerHTML='POS '+m.join(' ')+' Mly<br>'+N.toLocaleString()+' subhalos<br>Box '+(L/MLY).toFixed(0)+' Mly, wraps<br>Color: '+['stars','gas','DM','R=gas G=star B=DM','depth'][mode];
  requestAnimationFrame(frame)}
-demo();requestAnimationFrame(frame);
+demo();selectCatalog('tng100');requestAnimationFrame(frame);
 </script></body></html>
