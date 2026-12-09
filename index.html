@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>TNG100-1 Flight Deck</title>
+<title>Cosmic Browsing — Dark Matter Orbit Lab</title>
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#02030a;--fg:#a6f3ff;--dim:#5b7e96;--hot:#ffd166;--line:#1d3a52;color-scheme:dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -26,13 +26,44 @@ button:active,button.on{background:var(--fg);color:var(--bg)}
 #data select{font:inherit;background:#000;color:var(--fg);border:2px solid var(--line);margin:4px 0;padding:4px}
 #data button{font-size:9px;padding:8px;min-width:0;margin-bottom:6px}
 #cross{position:fixed;left:50%;top:50%;width:10px;height:10px;margin:-5px;border:2px solid rgba(166,243,255,.35)}
+
+#labMenuBtn{border-color:var(--dm,#c084fc);color:var(--dm,#c084fc)}
+#labPicker{display:none;position:fixed;z-index:5;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 105px);transform:translateX(-50%);min-width:220px;padding:10px;background:rgba(2,3,10,.94);border:2px solid var(--line);color:var(--fg);text-align:center}
+#labPicker.open{display:block}
+#labPicker button{margin-top:8px;border-color:#c084fc;color:#c084fc}
+body.lab-mode .deck-el{display:none!important}
+#orbitView{position:fixed;inset:0;display:none;background:var(--bg);z-index:2}
+body.lab-mode #orbitView{display:block}
+#orbitView .labhud{position:fixed;left:0;right:0;padding:0 12px;pointer-events:none;text-shadow:1px 1px 0 #000}
+#orbitView #orbitTop{top:0;padding-top:calc(env(safe-area-inset-top,0px) + 10px);display:flex;justify-content:space-between;gap:8px}
+#orbitView #orbitHint{color:var(--hot);margin-top:4px}
+#orbitView #orbitBot{bottom:0;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 14px);display:flex;justify-content:space-between;align-items:flex-end;gap:6px}
+#orbitView button{pointer-events:auto;font:inherit;font-size:10px;color:var(--fg);background:rgba(2,3,10,.75);border:3px solid var(--fg);padding:16px 10px;flex:1;touch-action:manipulation}
+#orbitView button:active{background:var(--fg);color:var(--bg)}
+#orbitView #orbitDm{border-color:var(--dm);color:var(--dm)}
+#orbitView #orbitDm.off{border-color:var(--dim);color:var(--dim)}
+#orbitView #orbitDm:active{background:var(--dm);color:var(--bg)}
+#orbitView #orbitSet{position:fixed;right:10px;top:calc(env(safe-area-inset-top,0px) + 70px);pointer-events:auto;color:var(--dim);text-align:right}
+#orbitView #orbitSet summary{cursor:pointer}
+#orbitView #orbitSet div{background:rgba(2,3,10,.94);border:2px solid var(--line);padding:10px;margin-top:4px;text-align:left;width:290px;max-width:calc(100vw - 44px);max-height:70vh;overflow:auto}
+#orbitView #orbitSet input{width:100%;accent-color:#ffd166;margin:2px 0 8px;touch-action:auto}
+#orbitView #orbitSet input[type=checkbox]{width:auto;margin:0 7px 0 0;accent-color:#c084fc}
+#orbitView #orbitSet input:disabled{opacity:.45}
+#orbitView .field-toggle{display:flex;align-items:center;margin:8px 0;color:var(--fg)}
+#orbitView .field-note{color:var(--dim);font-size:7px;line-height:1.6;margin-top:8px}
+#orbitView #inclinationControl{position:fixed;z-index:4;right:12px;top:50%;transform:translateY(-50%);width:58px;height:210px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:9px 4px;background:rgba(2,3,10,.88);border:2px solid var(--line);color:var(--fg);pointer-events:auto;text-align:center}
+#orbitView #inclinationControl .inclination-title{font-size:6px;line-height:1.5;color:var(--dim)}
+#orbitView #inclinationControl #orbitvI{font-size:9px;color:var(--hot)}
+#orbitView #inclinationControl input{position:absolute;left:50%;top:50%;width:150px;height:18px;margin:0;transform:translate(-50%,-50%) rotate(-90deg);transform-origin:center;accent-color:#ffd166;touch-action:auto}
+#orbitView #orbitLabel{position:fixed;left:12px;color:var(--dim);pointer-events:none;font-size:7px}
+#orbitView #orbitCanvas{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;background:var(--bg)}
 </style></head><body>
-<canvas id="c"></canvas><div id="cross"></div>
-<div class="hud" id="top">
+<canvas id="c" class="deck-el"></canvas><div id="cross" class="deck-el"></div>
+<div class="hud deck-el" id="top">
  <div><div id="spd">0.0 c</div><div id="bar"><div id="fill"></div></div><div id="state">COAST</div></div>
  <div id="info" style="text-align:right"></div>
 </div>
-<details id="data"><summary>DATA</summary><div>
+<details class="deck-el" id="data"><summary>DATA</summary><div>
  Catalog <select id="catalog"><option value="tng100">TNG100-1</option><option value="tng300">TNG300-1</option></select><br>
  <button id="load">LOAD .npy</button><input id="file" type="file" hidden><br>
  Box ckpc/h<input id="box" type="number" value="75000"><br>
@@ -40,8 +71,31 @@ button:active,button.on{background:var(--fg);color:var(--bg)}
  <br>Color <button class="m" data-m="0">STARS</button><button class="m" data-m="1">GAS</button><button class="m" data-m="2">DM</button><button class="m" data-m="3">RGB</button><button class="m" data-m="4">DEPTH</button><br>Size x<input id="gain" type="number" value="5" step="1" min="0.5">
  <p id="msg" style="margin:6px 0 0">Demo data. Load .npy: N×3 positions (float32 or uint16), or N×7 with properties.</p>
 </div></details>
-<div class="hud" id="bot">
- <button id="brk">BRAKE</button><button id="go">THRUST</button>
+<div class="hud deck-el" id="bot">
+ <button id="brk">BRAKE</button><button id="go">THRUST</button><button id="labMenuBtn">LABS</button>
+</div>
+<div id="labPicker" class="deck-el"><div>SELECT A LAB</div><button id="launchLab">DM ORBIT LAB</button></div>
+<div id="orbitView">
+<canvas id="orbitCanvas"></canvas>
+<div id="inclinationControl"><div class="inclination-title">VIEW<br>INCLINATION</div><span id="orbitvI">30°</span><input id="orbitI" type="range" min="0" max="80" step="1" value="30" aria-label="View inclination"></div>
+<div class="labhud" id="orbitTop">
+ <div><div>DARK MATTER LAB</div><div id="orbitHint"></div><div id="orbitStat" style="color:var(--dim)"></div></div>
+</div>
+<details id="orbitSet"><summary>SETTINGS</summary><div>
+ Central mass <span id="orbitvM">40</span><input id="orbitM" type="range" min="5" max="120" value="40">
+ Halo speed <span id="orbitvV">3.2</span><input id="orbitV" type="range" min="0" max="6" step="0.1" value="3.2">
+ Halo core <span id="orbitvR">4</span><input id="orbitR" type="range" min="1" max="10" step="0.5" value="4">
+ Sim speed <span id="orbitvS">8</span><input id="orbitS" type="range" min="1" max="20" value="8">
+ Fabric vertical scale <span id="orbitvF">3×</span><input id="orbitF" type="range" min="1" max="6" step="0.5" value="3">
+ <label class="field-toggle"><input id="orbitDensity" type="checkbox" checked> DM density heatmap</label>
+ <label class="field-toggle"><input id="orbitFabric" type="checkbox" checked> Gravitational potential fabric</label>
+ <div class="field-note">DM OFF hides the density heatmap and removes the halo potential; the fabric still shows the central-body well. Fabric height is log-compressed and vertically exaggerated for display only. Inclination changes the view; motion stays 2D.</div>
+ <span style="color:var(--dim)">TAP SPACE TO ADD A PLANET</span>
+</div></details>
+<div id="orbitLabel">SPEED v(r) vs RADIUS</div>
+<div class="labhud" id="orbitBot">
+ <button id="orbitDm">DM: ON</button><button id="orbitMode">START: FLAT</button><button id="reset">RESET</button><button id="returnDeck">DECK</button>
+</div>
 </div>
 <script>
 const cv=document.getElementById('c'),gl=cv.getContext('webgl',{antialias:false});
@@ -252,22 +306,149 @@ const hold=(el,f)=>{const on=e=>{e.preventDefault();f(1);el.classList.add('on')}
 hold($('go'),x=>thr=x);hold($('brk'),x=>brk=x);
 addEventListener('keydown',e=>{keys[e.key]=1;if(e.key==' ')e.preventDefault()});addEventListener('keyup',e=>keys[e.key]=0);
 const VMAX=400;let t0=performance.now();
+const labSite=[0.50,0.50,0.25]; // Fixed destination ahead of the deck's default view.
+function wrapCoord(x){return ((x%L)+L)%L}
+function launchOrbitLab(){
+ const target=labSite.map(x=>x*L),delta=target.map((x,i)=>x-cam[i]-L*Math.round((x-cam[i])/L));
+ const d=Math.hypot(...delta);if(!d){enterOrbitLab();return}
+ const yawTarget=Math.atan2(delta[0],-delta[2]),pitTarget=Math.asin(delta[1]/d);
+ transit={start:performance.now(),duration:1.25,from:cam.slice(),delta,startYaw:yaw,startPit:pit,targetYaw:yawTarget,targetPit:pitTarget,distance:d};
+ flightState='transit';$('labPicker').classList.remove('open');$('labMenuBtn').textContent='WARP';
+}
+function enterOrbitLab(){flightState='lab';v=0;document.body.classList.add('lab-mode');window.startOrbitLab()}
+$('labMenuBtn').onclick=()=>$('labPicker').classList.toggle('open');
+$('launchLab').onclick=launchOrbitLab;
+function angleDelta(a,b){return ((b-a+Math.PI)%(Math.PI*2)+Math.PI*2)%(Math.PI*2)-Math.PI}
+
 function frame(t){const dt=Math.min(0.05,(t-t0)/1000);t0=t;
+ if(flightState==='lab')return;
  const T=thr||keys.w||keys.W,B=brk||keys.s||keys.S||keys[' '];
- if(T&&!B)v+=(6+0.9*v)*dt;if(B)v-=(20+2.5*v)*dt;v=Math.max(0,Math.min(VMAX,v));
- if(keys.ArrowLeft)yaw-=1.4*dt;if(keys.ArrowRight)yaw+=1.4*dt;
- if(keys.ArrowUp)pit=Math.min(1.5,pit+1.2*dt);if(keys.ArrowDown)pit=Math.max(-1.5,pit-1.2*dt);
- const f=fwd(),sp=v*MLY*dt;for(let i=0;i<3;i++)cam[i]=((cam[i]+f[i]*sp)%L+L)%L;
- const rt=[Math.cos(yaw),0,Math.sin(yaw)],up=cross(rt,f),a=cv.width/cv.height,q=1/Math.tan(0.6),n=1,fa=L;
+ if(flightState==='transit'&&transit){
+  const raw=Math.min(1,(t-transit.start)/(transit.duration*1000)),e=raw*raw*(3-2*raw);
+  const dy=angleDelta(transit.startYaw,transit.targetYaw);yaw=transit.startYaw+dy*e;pit=transit.startPit+(transit.targetPit-transit.startPit)*e;
+  for(let i=0;i<3;i++)cam[i]=wrapCoord(transit.from[i]+transit.delta[i]*e);
+  v=(transit.distance/MLY)*(6*raw*(1-raw))/transit.duration;
+  if(raw>=1){transit=null;enterOrbitLab()}
+ }else{
+  if(T&&!B)v+=(6+0.9*v)*dt;if(B)v-=(20+2.5*v)*dt;v=Math.max(0,Math.min(VMAX,v));
+  if(keys.ArrowLeft)yaw-=1.4*dt;if(keys.ArrowRight)yaw+=1.4*dt;
+  if(keys.ArrowUp)pit=Math.min(1.5,pit+1.2*dt);if(keys.ArrowDown)pit=Math.max(-1.5,pit-1.2*dt);
+  const sp=v*MLY*dt;for(let i=0;i<3;i++)cam[i]=wrapCoord(cam[i]+fwd()[i]*sp);
+ }
+ const f=fwd(),rt=[Math.cos(yaw),0,Math.sin(yaw)],up=cross(rt,f),a=cv.width/cv.height,q=1/Math.tan(0.6),n=1,fa=L;
  const V=[rt[0],up[0],-f[0],0,rt[1],up[1],-f[1],0,rt[2],up[2],-f[2],0,0,0,0,1];
  const P=[q/a,0,0,0,0,q,0,0,0,0,(n+fa)/(n-fa),-1,0,0,2*n*fa/(n-fa),0];
  gl.uniformMatrix4fv(U('M'),false,mul(P,V));gl.uniform3f(U('cam'),cam[0],cam[1],cam[2]);
  gl.uniform1f(U('L'),L);gl.uniform1f(U('ppr'),cv.height*0.5/Math.tan(0.6));gl.uniform1f(U('gain'),gain);gl.uniform1f(U('mode'),mode);gl.uniform1f(U('dimStrength'),dimStrength);
  gl.clearColor(0.008,0.012,0.04,1);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.POINTS,0,N);
  $('spd').textContent=v.toFixed(1)+' c';$('fill').style.width=(100*Math.log10(1+v)/Math.log10(1+VMAX))+'%';
- $('state').textContent=B?'BRAKE':T?'THRUST':'COAST';
+ $('state').textContent=flightState==='transit'?'THRUST TO DM LAB':B?'BRAKE':T?'THRUST':'COAST';
  const m=cam.map(x=>(x/MLY).toFixed(0));
  $('info').innerHTML='POS '+m.join(' ')+' Mly<br>'+N.toLocaleString()+' subhalos<br>Box '+(L/MLY).toFixed(0)+' Mly, wraps<br>Color: '+['stars','gas','DM','R=gas G=star B=DM','depth'][mode];
  requestAnimationFrame(frame)}
 demo();selectCatalog('tng100');requestAnimationFrame(frame);
+
+let flightState="deck",transit=null;
+</script>
+<script>
+(function(){
+
+const labGet=id=>document.getElementById(id),labCv=labGet('orbitCanvas'),labCtx=labCv.getContext('2d');
+const PS=3,G=1,EPS=0.02,RV=22,LOST=60,COLS=['#f59e0b','#ec4899','#3b82f6','#10b981','#a855f7','#f43f5e','#22d3ee'];
+const RADII=[2,3.5,5.5,8,11.5,15.5];
+let M=40,VH=3.2,RC=4,dm=true,flat=true,spf=8,inclination=30*Math.PI/180,densityVisible=true,fabricVisible=true,fabricScale=3,W,H,cx,cy,sc,bg,ps=[],lost=0,fr=0;
+const vKep=r=>Math.sqrt(G*M/r);
+const vTot=r=>Math.sqrt(r*(G*M/(r*r)+VH*VH*r/(r*r+RC*RC)));
+function mk(r,th){const s=(flat?vTot(r):vKep(r))*0.975;
+ return{x:r*Math.cos(th),y:r*Math.sin(th),vx:-s*Math.sin(th),vy:s*Math.cos(th),c:COLS[ps.length%7],on:1,tx:new Float32Array(40),ty:new Float32Array(40),tn:0}}
+function reset(){ps=[];lost=0;RADII.forEach(r=>ps.push(mk(r,Math.random()*6.2832)))}
+function acc(p){const r2=p.x*p.x+p.y*p.y;let k=G*M/Math.pow(r2+EPS*EPS,1.5);if(dm)k+=VH*VH/(r2+RC*RC);return k}
+function step(dt){for(const p of ps){if(!p.on)continue;
+ let k=acc(p);p.vx-=0.5*dt*k*p.x;p.vy-=0.5*dt*k*p.y;
+ p.x+=dt*p.vx;p.y+=dt*p.vy;
+ k=acc(p);p.vx-=0.5*dt*k*p.x;p.vy-=0.5*dt*k*p.y;
+ if(p.x*p.x+p.y*p.y>LOST*LOST){p.on=0;lost++}}}
+const B=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+const PAL=[[2,3,10],[22,20,60],[70,36,140],[150,80,200]];
+function buildBG(){bg=labCtx.createImageData(W,H);const d=bg.data,rm=VH*VH*3/(RC*RC*4*Math.PI),ci=Math.max(0.17,Math.cos(inclination));
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){let i=0;
+  if(dm&&densityVisible&&VH>0){const gx=(x-cx)/sc,gy=(y-cy)/(sc*ci),r2=gx*gx+gy*gy,rho=VH*VH*(r2+3*RC*RC)/Math.pow(r2+RC*RC,2)/(4*Math.PI);
+   const lv=Math.max(0,Math.min(1,(Math.log10(rho/rm+1e-9)+2.2)/2.2));
+   i=Math.min(3,Math.floor(lv*2.6+B[(y&3)*4+(x&3)]/16))}
+  const q=PAL[i],o=(y*W+x)*4;d[o]=q[0];d[o+1]=q[1];d[o+2]=q[2];d[o+3]=255}}
+function project(x,y,z=0){return [cx+x*sc,cy+(y*Math.cos(inclination)-z*Math.sin(inclination))*sc]}
+const FIELD_R=RV*Math.SQRT2;
+function potentialAt(r){
+ const r2=r*r,ref2=FIELD_R*FIELD_R;
+ let phi=-G*M/Math.sqrt(r2+EPS*EPS)+G*M/Math.sqrt(ref2+EPS*EPS);
+ if(dm&&VH>0)phi+=0.5*VH*VH*Math.log((r2+RC*RC)/(ref2+RC*RC));
+ return phi;
+}
+function drawPotentialFabric(){
+ if(!fabricVisible)return;
+ const n=24,step=2*RV/n,base=Math.log1p(G*M/EPS),grid=[];
+ for(let j=0;j<=n;j++){
+  const row=[];
+  for(let i=0;i<=n;i++){
+   const x=-RV+i*step,y=-RV+j*step,r=Math.hypot(x,y),phi=potentialAt(r);
+   const depth=Math.log1p(Math.max(0,-phi)),z=-4*fabricScale*depth/base,[sx,sy]=project(x,y,z);
+   row.push({sx,sy,depth,ratio:Math.min(1.8,depth/base)});
+  }
+  grid.push(row);
+ }
+ // Translucent cells give the potential well a filled, shaded surface.
+ for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+  const q=[grid[j][i],grid[j][i+1],grid[j+1][i+1],grid[j+1][i]],v=q.reduce((a,p)=>a+p.ratio,0)/4;
+  const hue=Math.min(1,v/1.5),red=Math.round(92+110*hue),green=Math.round(48+25*hue),blue=Math.round(190+55*hue);
+  labCtx.beginPath();labCtx.moveTo(q[0].sx,q[0].sy);for(let k=1;k<4;k++)labCtx.lineTo(q[k].sx,q[k].sy);labCtx.closePath();
+  labCtx.fillStyle=`rgba(${red},${green},${blue},${0.16+0.18*Math.min(1,v)})`;labCtx.fill();
+ }
+ // A sparse wire grid makes the surface shape legible without a heavy mesh.
+ labCtx.lineWidth=0.7;labCtx.strokeStyle='rgba(218,190,255,0.58)';
+ for(let j=0;j<=n;j+=2){labCtx.beginPath();for(let i=0;i<=n;i++){const p=grid[j][i];if(i===0)labCtx.moveTo(p.sx,p.sy);else labCtx.lineTo(p.sx,p.sy)}labCtx.stroke()}
+ for(let i=0;i<=n;i+=2){labCtx.beginPath();for(let j=0;j<=n;j++){const p=grid[j][i];if(j===0)labCtx.moveTo(p.sx,p.sy);else labCtx.lineTo(p.sx,p.sy)}labCtx.stroke()}
+}
+function resize(){W=Math.max(120,Math.floor(innerWidth/PS));H=Math.max(120,Math.floor(innerHeight/PS));labCv.width=W;labCv.height=H;
+ cx=W/2;cy=H*0.40;sc=Math.min(W,H*0.78)/(2*RV);buildBG();
+ const pw=Math.min(W*0.55,110)|0,ph=52;labGet('orbitLabel').style.bottom=((H-(H-96/PS-ph))*0+ (96/PS+ph)*PS+4)+'px'}
+addEventListener('resize',resize);
+function plot(){const pw=Math.min(W*0.55,110)|0,ph=52,x0=4,y0=(H-96/PS-ph)|0,rmax=RV;
+ let vm=Math.max(vKep(1.5),vTot(rmax),3);for(let r=1;r<rmax;r+=1)vm=Math.max(vm,vKep(r)*(r<1.5?0:1),vTot(r));vm=Math.min(vm*1.15,12);
+ labCtx.fillStyle='rgba(2,3,10,.88)';labCtx.fillRect(x0,y0,pw,ph);labCtx.strokeStyle='#1d3a52';labCtx.lineWidth=1;labCtx.strokeRect(x0+.5,y0+.5,pw-1,ph-1);
+ const X=r=>x0+1+r/rmax*(pw-2),Y=v=>y0+ph-1-Math.min(v,vm)/vm*(ph-2);
+ for(let r=1.2;r<=rmax;r+=0.4){labCtx.fillStyle='#f59e0b';labCtx.fillRect(X(r)|0,Y(vKep(r))|0,1,1);
+  if(dm){labCtx.fillStyle='#c084fc';labCtx.fillRect(X(r)|0,Y(vTot(r))|0,1,1)}}
+ for(const p of ps){if(!p.on)continue;const r=Math.hypot(p.x,p.y),v=(p.x*p.vy-p.y*p.vx)/r,sp=Math.hypot(p.vx,p.vy);
+  if(r<rmax){labCtx.fillStyle=p.c;labCtx.fillRect((X(r)|0)-1,(Y(sp)|0)-1,3,3)}}}
+let labActive=false,labFrameId=0;
+function labFrame(){fr++;for(let i=0;i<spf;i++)step(0.01);
+ labCtx.putImageData(bg,0,0);
+ drawPotentialFabric();
+ for(const p of ps){if(!p.on)continue;if(fr%3==0){p.tx[p.tn%40]=p.x;p.ty[p.tn%40]=p.y;p.tn++}
+  const n=Math.min(p.tn,40);labCtx.fillStyle=p.c;
+  for(let k=0;k<n;k++){const j=(p.tn-n+k)%40,[tx,ty]=project(p.tx[j],p.ty[j]);labCtx.globalAlpha=0.7*(k+1)/n;labCtx.fillRect(tx|0,ty|0,1,1)}
+  labCtx.globalAlpha=1;const [px,py]=project(p.x,p.y);labCtx.fillRect(Math.round(px)-1,Math.round(py)-1,3,3)}
+ labCtx.fillStyle='#ffd166';labCtx.fillRect(cx-2|0,cy-2|0,5,5);labCtx.fillStyle='#fff';labCtx.fillRect(cx|0,cy|0,1,1);
+ plot();
+ let h='';if(flat&&!dm)h='ORBITS TOO FAST FOR VISIBLE MASS: FLYING APART';else if(!flat&&dm)h='EXTRA PULL FROM DM: ORBITS FALL INWARD';else if(dm)h='DM HOLDS ORBITS IN BALANCE';else h='KEPLER: FAR PLANETS ARE SLOW';
+ labGet('orbitHint').textContent=h;labGet('orbitStat').textContent='ESCAPED '+lost+' / '+ps.length+'  ORANGE=KEPLER PURPLE=WITH DM';
+ if(labActive)labFrameId=requestAnimationFrame(labFrame)}
+const bind=(id,labelId,f)=>labGet(id).oninput=e=>{f(+e.target.value);labGet(labelId).textContent=e.target.value;buildBG()};
+bind('orbitM','orbitvM',v=>M=v);bind('orbitV','orbitvV',v=>VH=v);bind('orbitR','orbitvR',v=>RC=v);bind('orbitS','orbitvS',v=>spf=v);
+labGet('orbitI').oninput=e=>{inclination=(+e.target.value)*Math.PI/180;labGet('orbitvI').textContent=e.target.value+'°';buildBG()};
+labGet('orbitDensity').onchange=e=>{densityVisible=e.target.checked;buildBG()};
+labGet('orbitF').oninput=e=>{fabricScale=+e.target.value;labGet('orbitvF').textContent=e.target.value+'×'};
+labGet('orbitFabric').onchange=e=>{fabricVisible=e.target.checked};
+labGet('orbitDensity').disabled=!dm;
+labGet('orbitDm').onclick=()=>{dm=!dm;labGet('orbitDm').textContent='DM: '+(dm?'ON':'OFF');labGet('orbitDm').classList.toggle('off',!dm);labGet('orbitDensity').disabled=!dm;buildBG()};
+labGet('orbitMode').onclick=()=>{flat=!flat;labGet('orbitMode').textContent='START: '+(flat?'FLAT':'KEPLER');reset()};
+labGet('reset').onclick=reset;
+labCv.onpointerdown=e=>{const x=(e.clientX/PS-cx)/sc,y=(e.clientY/PS-cy)/(sc*Math.max(0.17,Math.cos(inclination))),r=Math.hypot(x,y);if(r<0.8||r>RV)return;ps.push(mk(r,Math.atan2(y,x)));if(ps.length>40)ps.shift()};
+resize();reset();
+function startOrbitLab(){labActive=true;resize();if(!labFrameId)labFrameId=requestAnimationFrame(labFrame)}
+function stopOrbitLab(){labActive=false;if(labFrameId){cancelAnimationFrame(labFrameId);labFrameId=0}}
+labGet('returnDeck').onclick=()=>{stopOrbitLab();document.body.classList.remove('lab-mode');flightState='deck';requestAnimationFrame(frame)};
+
+window.startOrbitLab=startOrbitLab;
+})();
 </script></body></html>
